@@ -1,0 +1,1006 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Flight Radar - Airplane Tracking System</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #0a0e27;
+            color: white;
+            overflow: hidden;
+        }
+
+        #mapContainer {
+            height: 100vh;
+            width: 100vw;
+            position: relative;
+        }
+
+        #map {
+            height: 100%;
+            width: 100%;
+            background: #0a0e27;
+        }
+
+        .control-panel {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            background: rgba(10, 14, 39, 0.95);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 15px;
+            padding: 20px;
+            min-width: 280px;
+            z-index: 1000;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+        }
+
+        .control-panel h3 {
+            margin-bottom: 15px;
+            color: #00d4ff;
+            font-size: 18px;
+            text-align: center;
+        }
+
+        .stats {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+
+        .stat-item {
+            background: rgba(0, 212, 255, 0.1);
+            padding: 10px;
+            border-radius: 8px;
+            text-align: center;
+            border: 1px solid rgba(0, 212, 255, 0.2);
+        }
+
+        .stat-value {
+            font-size: 24px;
+            font-weight: bold;
+            color: #00d4ff;
+        }
+
+        .stat-label {
+            font-size: 12px;
+            color: #aaa;
+            margin-top: 5px;
+        }
+
+        .layer-controls {
+            margin-bottom: 20px;
+        }
+
+        .layer-toggle {
+            display: flex;
+            align-items: center;
+            margin-bottom: 10px;
+            cursor: pointer;
+            padding: 8px;
+            border-radius: 6px;
+            transition: background 0.3s;
+        }
+
+        .layer-toggle:hover {
+            background: rgba(255, 255, 255, 0.05);
+        }
+
+        .layer-toggle input {
+            margin-right: 10px;
+            accent-color: #00d4ff;
+        }
+
+        .legend {
+            margin-top: 15px;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            margin-bottom: 8px;
+            font-size: 12px;
+        }
+
+        .legend-color {
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            margin-right: 10px;
+            border: 2px solid rgba(255, 255, 255, 0.3);
+        }
+
+        .aircraft-info {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            background: rgba(10, 14, 39, 0.95);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 15px;
+            padding: 15px;
+            min-width: 250px;
+            z-index: 1000;
+            display: none;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+        }
+
+        .aircraft-info h4 {
+            color: #00d4ff;
+            margin-bottom: 10px;
+        }
+
+        .aircraft-details {
+            font-size: 14px;
+            line-height: 1.4;
+        }
+
+        .aircraft-details div {
+            margin-bottom: 5px;
+        }
+
+        .aircraft-icon {
+            font-size: 16px;
+            transform: rotate(var(--rotation, 0deg));
+            transition: transform 0.3s ease;
+        }
+
+        .pulse {
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0% { opacity: 0.6; }
+            50% { opacity: 1; }
+            100% { opacity: 0.6; }
+        }
+
+        .leaflet-control-zoom {
+            background: rgba(10, 14, 39, 0.9) !important;
+            border: 1px solid rgba(255, 255, 255, 0.1) !important;
+            border-radius: 10px !important;
+        }
+
+        .leaflet-control-zoom a {
+            background: rgba(0, 212, 255, 0.1) !important;
+            color: #00d4ff !important;
+            border: none !important;
+        }
+
+        .leaflet-control-zoom a:hover {
+            background: rgba(0, 212, 255, 0.2) !important;
+        }
+
+        .leaflet-popup-content-wrapper {
+            background: rgba(10, 14, 39, 0.95) !important;
+            color: white !important;
+            border-radius: 10px !important;
+            border: 1px solid rgba(0, 212, 255, 0.3) !important;
+        }
+
+        .leaflet-popup-tip {
+            background: rgba(10, 14, 39, 0.95) !important;
+            border: 1px solid rgba(0, 212, 255, 0.3) !important;
+        }
+
+        .time-controls {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            background: rgba(10, 14, 39, 0.95);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 15px;
+            padding: 20px;
+            min-width: 400px;
+            z-index: 1000;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+        }
+
+        .time-display {
+            text-align: center;
+            margin-bottom: 15px;
+        }
+
+        .current-time {
+            font-size: 24px;
+            font-weight: bold;
+            color: #00d4ff;
+            font-family: 'Courier New', monospace;
+        }
+
+        .simulation-time {
+            font-size: 14px;
+            color: #aaa;
+            margin-top: 5px;
+        }
+
+        .playback-controls {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 15px;
+        }
+
+        .control-btn {
+            background: rgba(0, 212, 255, 0.1);
+            border: 1px solid rgba(0, 212, 255, 0.3);
+            color: #00d4ff;
+            padding: 10px 15px;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.3s;
+            font-size: 16px;
+        }
+
+        .control-btn:hover {
+            background: rgba(0, 212, 255, 0.2);
+            transform: scale(1.05);
+        }
+
+        .control-btn:active {
+            transform: scale(0.95);
+        }
+
+        .control-btn.active {
+            background: rgba(0, 212, 255, 0.3);
+            box-shadow: 0 0 10px rgba(0, 212, 255, 0.5);
+        }
+
+        .speed-controls {
+            margin-bottom: 15px;
+        }
+
+        .speed-label {
+            text-align: center;
+            color: #00d4ff;
+            margin-bottom: 10px;
+            font-weight: bold;
+        }
+
+        .speed-slider {
+            width: 100%;
+            height: 6px;
+            border-radius: 3px;
+            background: rgba(255, 255, 255, 0.1);
+            outline: none;
+            -webkit-appearance: none;
+        }
+
+        .speed-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: #00d4ff;
+            cursor: pointer;
+            box-shadow: 0 0 10px rgba(0, 212, 255, 0.5);
+        }
+
+        .speed-slider::-moz-range-thumb {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: #00d4ff;
+            cursor: pointer;
+            border: none;
+            box-shadow: 0 0 10px rgba(0, 212, 255, 0.5);
+        }
+
+        .speed-indicators {
+            display: flex;
+            justify-content: space-between;
+            font-size: 12px;
+            color: #aaa;
+            margin-top: 5px;
+        }
+
+        .time-jump-controls {
+            display: flex;
+            justify-content: space-between;
+            gap: 10px;
+        }
+
+        .time-jump-btn {
+            background: rgba(255, 165, 0, 0.1);
+            border: 1px solid rgba(255, 165, 0, 0.3);
+            color: #ffaa00;
+            padding: 8px 12px;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: all 0.3s;
+            font-size: 12px;
+            flex: 1;
+        }
+
+        .time-jump-btn:hover {
+            background: rgba(255, 165, 0, 0.2);
+            transform: scale(1.02);
+        }
+    </style>
+</head>
+<body>
+    <div id="mapContainer">
+        <div id="map"></div>
+        
+        <div class="control-panel">
+            <h3>✈️ Flight Radar</h3>
+            
+            <div class="stats">
+                <div class="stat-item">
+                    <div class="stat-value" id="aircraftCount">0</div>
+                    <div class="stat-label">Active Aircraft</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-value" id="avgAltitude">0</div>
+                    <div class="stat-label">Avg Altitude (ft)</div>
+                </div>
+            </div>
+
+            <div class="layer-controls">
+                <h4 style="margin-bottom: 10px; color: #00d4ff;">Map Layers</h4>
+                <div class="layer-toggle">
+                    <input type="checkbox" id="weatherLayer" checked>
+                    <label for="weatherLayer">Weather Overlay</label>
+                </div>
+                <div class="layer-toggle">
+                    <input type="checkbox" id="airspaceLayer">
+                    <label for="airspaceLayer">Airspace Zones</label>
+                </div>
+                <div class="layer-toggle">
+                    <input type="checkbox" id="topographyLayer">
+                    <label for="topographyLayer">Topography</label>
+                </div>
+            </div>
+
+            <div class="legend">
+                <h4 style="margin-bottom: 10px; color: #00d4ff;">Aircraft Status</h4>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #ff4444;"></div>
+                    <span>Low Altitude (&lt; 10,000 ft)</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #ffaa00;"></div>
+                    <span>Medium Altitude (10k-30k ft)</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #00ff44;"></div>
+                    <span>High Altitude (&gt; 30,000 ft)</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #0088ff;"></div>
+                    <span>International Flight</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #ff00ff;"></div>
+                    <span>Emergency/Special</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="aircraft-info" id="aircraftInfo">
+            <h4>Flight Information</h4>
+            <div class="aircraft-details" id="aircraftDetails">
+                Select an aircraft to view details
+            </div>
+        </div>
+
+        <div class="time-controls">
+            <div class="time-display">
+                <div class="current-time" id="currentTime">12:00:00 UTC</div>
+                <div class="simulation-time" id="simulationStatus">Real-time simulation</div>
+            </div>
+            
+            <div class="playback-controls">
+                <button class="control-btn" id="rewindBtn" title="Rewind">⏪</button>
+                <button class="control-btn" id="prevBtn" title="Previous (1 min)">⏮️</button>
+                <button class="control-btn active" id="playPauseBtn" title="Play/Pause">⏸️</button>
+                <button class="control-btn" id="nextBtn" title="Next (1 min)">⏭️</button>
+                <button class="control-btn" id="fastForwardBtn" title="Fast Forward">⏩</button>
+            </div>
+
+            <div class="speed-controls">
+                <div class="speed-label" id="speedLabel">Speed: 1x (Real-time)</div>
+                <input type="range" class="speed-slider" id="speedSlider" 
+                       min="-10" max="10" value="1" step="1">
+                <div class="speed-indicators">
+                    <span>-10x</span>
+                    <span>Pause</span>
+                    <span>1x</span>
+                    <span>10x</span>
+                </div>
+            </div>
+
+            <div class="time-jump-controls">
+                <button class="time-jump-btn" id="jump1h">-1 Hour</button>
+                <button class="time-jump-btn" id="jump15m">-15 Min</button>
+                <button class="time-jump-btn" id="resetTime">Reset</button>
+                <button class="time-jump-btn" id="jump15p">+15 Min</button>
+                <button class="time-jump-btn" id="jump1hp">+1 Hour</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        class FlightRadar {
+            constructor() {
+                this.map = null;
+                this.aircraft = new Map();
+                this.weatherLayer = null;
+                this.airspaceLayer = null;
+                this.topographyLayer = null;
+                this.selectedAircraft = null;
+                this.updateInterval = null;
+                
+                // Time control properties
+                this.currentTime = new Date();
+                this.simulationSpeed = 1; // 1x real-time
+                this.isPlaying = true;
+                this.baseUpdateInterval = 2000; // Base 2 seconds
+                this.lastUpdateTime = Date.now();
+                
+                this.init();
+            }
+
+            init() {
+                this.initMap();
+                this.createMapLayers();
+                this.generateAircraft(150); // Generate 150+ aircraft
+                this.startSimulation();
+                this.setupEventListeners();
+                this.setupTimeControls();
+                this.updateTimeDisplay();
+            }
+
+            initMap() {
+                // Initialize the map centered over North America
+                this.map = L.map('map', {
+                    center: [39.8283, -98.5795], // Center of USA
+                    zoom: 5,
+                    zoomControl: true,
+                    preferCanvas: true // Better performance for many markers
+                });
+
+                // Dark theme tile layer
+                L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
+                    attribution: '© Esri',
+                    maxZoom: 18
+                }).addTo(this.map);
+            }
+
+            createMapLayers() {
+                // Weather layer (simulated with colored circles)
+                this.weatherLayer = L.layerGroup();
+                this.createWeatherData();
+                this.weatherLayer.addTo(this.map);
+
+                // Airspace layer (restricted zones)
+                this.airspaceLayer = L.layerGroup();
+                this.createAirspaceData();
+
+                // Topography layer (elevation contours)
+                this.topographyLayer = L.layerGroup();
+                this.createTopographyData();
+            }
+
+            createWeatherData() {
+                // Create simulated weather systems
+                const weatherSystems = [
+                    { lat: 40.7128, lng: -74.0060, type: 'storm', intensity: 0.8 },
+                    { lat: 34.0522, lng: -118.2437, type: 'clear', intensity: 0.2 },
+                    { lat: 41.8781, lng: -87.6298, type: 'clouds', intensity: 0.6 },
+                    { lat: 29.7604, lng: -95.3698, type: 'rain', intensity: 0.7 },
+                    { lat: 33.4484, lng: -112.0740, type: 'clear', intensity: 0.1 }
+                ];
+
+                weatherSystems.forEach(weather => {
+                    const color = this.getWeatherColor(weather.type);
+                    const radius = 100000 * weather.intensity; // meters
+                    
+                    L.circle([weather.lat, weather.lng], {
+                        radius: radius,
+                        fillColor: color,
+                        color: color,
+                        weight: 1,
+                        opacity: 0.6,
+                        fillOpacity: 0.2
+                    }).bindPopup(`Weather: ${weather.type}<br>Intensity: ${Math.round(weather.intensity * 100)}%`)
+                      .addTo(this.weatherLayer);
+                });
+            }
+
+            setupTimeControls() {
+                // Play/Pause button
+                document.getElementById('playPauseBtn').addEventListener('click', () => {
+                    this.togglePlayPause();
+                });
+
+                // Rewind button
+                document.getElementById('rewindBtn').addEventListener('click', () => {
+                    this.setSimulationSpeed(-5);
+                });
+
+                // Fast forward button
+                document.getElementById('fastForwardBtn').addEventListener('click', () => {
+                    this.setSimulationSpeed(5);
+                });
+
+                // Previous/Next buttons (1 minute jumps)
+                document.getElementById('prevBtn').addEventListener('click', () => {
+                    this.jumpTime(-1);
+                });
+
+                document.getElementById('nextBtn').addEventListener('click', () => {
+                    this.jumpTime(1);
+                });
+
+                // Speed slider
+                document.getElementById('speedSlider').addEventListener('input', (e) => {
+                    const speed = parseInt(e.target.value);
+                    this.setSimulationSpeed(speed);
+                });
+
+                // Time jump buttons
+                document.getElementById('jump1h').addEventListener('click', () => {
+                    this.jumpTime(-60);
+                });
+
+                document.getElementById('jump15m').addEventListener('click', () => {
+                    this.jumpTime(-15);
+                });
+
+                document.getElementById('resetTime').addEventListener('click', () => {
+                    this.resetTime();
+                });
+
+                document.getElementById('jump15p').addEventListener('click', () => {
+                    this.jumpTime(15);
+                });
+
+                document.getElementById('jump1hp').addEventListener('click', () => {
+                    this.jumpTime(60);
+                });
+
+                // Initialize time tracking
+                this.lastUpdateTime = Date.now();
+            }
+
+            createAirspaceData() {
+                // Create restricted airspace zones
+                const airspaces = [
+                    { lat: 38.8977, lng: -77.0365, name: "Washington DC Restricted", type: "restricted" },
+                    { lat: 40.6413, lng: -73.7781, name: "JFK Approach", type: "controlled" },
+                    { lat: 33.6427, lng: -84.4277, name: "Atlanta Class B", type: "class_b" },
+                    { lat: 41.9742, lng: -87.9073, name: "O'Hare Approach", type: "controlled" }
+                ];
+
+                airspaces.forEach(airspace => {
+                    const color = this.getAirspaceColor(airspace.type);
+                    
+                    L.circle([airspace.lat, airspace.lng], {
+                        radius: 50000,
+                        fillColor: color,
+                        color: color,
+                        weight: 2,
+                        opacity: 0.8,
+                        fillOpacity: 0.1,
+                        dashArray: '5, 5'
+                    }).bindPopup(`${airspace.name}<br>Type: ${airspace.type}`)
+                      .addTo(this.airspaceLayer);
+                });
+            }
+
+            createTopographyData() {
+                // Create elevation contour lines (simplified)
+                const elevationLines = [
+                    [[40, -120], [40, -80]],
+                    [[35, -120], [35, -80]],
+                    [[45, -120], [45, -80]]
+                ];
+
+                elevationLines.forEach((line, index) => {
+                    L.polyline(line, {
+                        color: '#654321',
+                        weight: 1,
+                        opacity: 0.5,
+                        dashArray: '2, 4'
+                    }).bindPopup(`Elevation contour: ${1000 + index * 500} ft`)
+                      .addTo(this.topographyLayer);
+                });
+            }
+
+            generateAircraft(count) {
+                const airlines = ['AA', 'UA', 'DL', 'WN', 'B6', 'AS', 'NK', 'F9', 'G4', 'SY'];
+                const destinations = ['NYC', 'LAX', 'CHI', 'MIA', 'SEA', 'DFW', 'ATL', 'DEN', 'PHX', 'LAS'];
+                
+                for (let i = 0; i < count; i++) {
+                    const aircraft = {
+                        id: `AC${String(i).padStart(4, '0')}`,
+                        callsign: `${airlines[Math.floor(Math.random() * airlines.length)]}${Math.floor(Math.random() * 9000) + 1000}`,
+                        lat: 25 + Math.random() * 25, // Roughly over North America
+                        lng: -125 + Math.random() * 50,
+                        altitude: Math.floor(Math.random() * 42000) + 3000,
+                        heading: Math.floor(Math.random() * 360),
+                        speed: Math.floor(Math.random() * 200) + 400, // 400-600 knots
+                        destination: destinations[Math.floor(Math.random() * destinations.length)],
+                        type: this.getRandomAircraftType(),
+                        status: this.getAircraftStatus(),
+                        trail: []
+                    };
+
+                    // Add velocity for realistic movement
+                    aircraft.velocity = {
+                        lat: (Math.random() - 0.5) * 0.01,
+                        lng: (Math.random() - 0.5) * 0.01
+                    };
+
+                    this.aircraft.set(aircraft.id, aircraft);
+                    this.createAircraftMarker(aircraft);
+                }
+
+                this.updateStats();
+            }
+
+            getRandomAircraftType() {
+                const types = ['B737', 'A320', 'B777', 'A330', 'B747', 'A380', 'B787', 'CRJ9', 'E175', 'B757'];
+                return types[Math.floor(Math.random() * types.length)];
+            }
+
+            getAircraftStatus() {
+                const statuses = ['cruising', 'climbing', 'descending', 'approach', 'departure'];
+                return statuses[Math.floor(Math.random() * statuses.length)];
+            }
+
+            createAircraftMarker(aircraft) {
+                const color = this.getAircraftColor(aircraft);
+                const icon = this.createAircraftIcon(color, aircraft.heading);
+                
+                const marker = L.marker([aircraft.lat, aircraft.lng], { icon })
+                    .bindPopup(this.createPopupContent(aircraft))
+                    .on('click', () => this.selectAircraft(aircraft));
+                
+                aircraft.marker = marker;
+                marker.addTo(this.map);
+            }
+
+            createAircraftIcon(color, heading) {
+                return L.divIcon({
+                    className: 'aircraft-icon',
+                    html: `<div style="color: ${color}; --rotation: ${heading}deg; transform: rotate(${heading}deg);">✈️</div>`,
+                    iconSize: [20, 20],
+                    iconAnchor: [10, 10]
+                });
+            }
+
+            getAircraftColor(aircraft) {
+                if (aircraft.status === 'emergency') return '#ff00ff';
+                if (aircraft.destination === 'INT') return '#0088ff'; // International
+                if (aircraft.altitude < 10000) return '#ff4444';      // Low
+                if (aircraft.altitude < 30000) return '#ffaa00';      // Medium
+                return '#00ff44';                                      // High
+            }
+
+            getWeatherColor(type) {
+                const colors = {
+                    'storm': '#ff0000',
+                    'rain': '#0088ff',
+                    'clouds': '#888888',
+                    'clear': '#00ff00'
+                };
+                return colors[type] || '#888888';
+            }
+
+            getAirspaceColor(type) {
+                const colors = {
+                    'restricted': '#ff0000',
+                    'controlled': '#ffaa00',
+                    'class_b': '#0088ff'
+                };
+                return colors[type] || '#888888';
+            }
+
+            createPopupContent(aircraft) {
+                return `
+                    <div style="color: white; min-width: 150px;">
+                        <strong>${aircraft.callsign}</strong><br>
+                        <strong>Aircraft:</strong> ${aircraft.type}<br>
+                        <strong>Altitude:</strong> ${aircraft.altitude.toLocaleString()} ft<br>
+                        <strong>Speed:</strong> ${aircraft.speed} kts<br>
+                        <strong>Heading:</strong> ${aircraft.heading}°<br>
+                        <strong>Destination:</strong> ${aircraft.destination}<br>
+                        <strong>Status:</strong> ${aircraft.status}
+                    </div>
+                `;
+            }
+
+            selectAircraft(aircraft) {
+                this.selectedAircraft = aircraft;
+                this.showAircraftInfo(aircraft);
+                
+                // Highlight selected aircraft
+                this.aircraft.forEach(ac => {
+                    if (ac.marker) {
+                        ac.marker.getElement().style.filter = ac.id === aircraft.id ? 'brightness(1.5) drop-shadow(0 0 10px #00d4ff)' : 'none';
+                    }
+                });
+            }
+
+            showAircraftInfo(aircraft) {
+                const infoPanel = document.getElementById('aircraftInfo');
+                const detailsDiv = document.getElementById('aircraftDetails');
+                
+                detailsDiv.innerHTML = `
+                    <div><strong>Flight:</strong> ${aircraft.callsign}</div>
+                    <div><strong>Aircraft Type:</strong> ${aircraft.type}</div>
+                    <div><strong>Position:</strong> ${aircraft.lat.toFixed(4)}°, ${aircraft.lng.toFixed(4)}°</div>
+                    <div><strong>Altitude:</strong> ${aircraft.altitude.toLocaleString()} ft</div>
+                    <div><strong>Ground Speed:</strong> ${aircraft.speed} knots</div>
+                    <div><strong>Heading:</strong> ${aircraft.heading}°</div>
+                    <div><strong>Destination:</strong> ${aircraft.destination}</div>
+                    <div><strong>Status:</strong> ${aircraft.status}</div>
+                    <div><strong>Distance:</strong> ${this.calculateDistance(aircraft)} nm</div>
+                `;
+                
+                infoPanel.style.display = 'block';
+            }
+
+            calculateDistance(aircraft) {
+                // Calculate distance from map center
+                const center = this.map.getCenter();
+                const R = 3440; // Earth radius in nautical miles
+                const dLat = (aircraft.lat - center.lat) * Math.PI / 180;
+                const dLng = (aircraft.lng - center.lng) * Math.PI / 180;
+                const a = Math.sin(dLat/2) * Math.sin(dLat/2) +
+                         Math.cos(center.lat * Math.PI / 180) * Math.cos(aircraft.lat * Math.PI / 180) *
+                         Math.sin(dLng/2) * Math.sin(dLng/2);
+                const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+                return Math.round(R * c);
+            }
+
+            startSimulation() {
+                this.updateInterval = setInterval(() => {
+                    if (this.isPlaying && this.simulationSpeed !== 0) {
+                        this.updateAircraft();
+                        this.updateStats();
+                        this.updateSimulationTime();
+                    }
+                    this.updateTimeDisplay();
+                }, Math.max(100, this.baseUpdateInterval / Math.abs(this.simulationSpeed))); // Minimum 100ms interval
+            }
+
+            updateSimulationTime() {
+                const now = Date.now();
+                const deltaTime = now - this.lastUpdateTime;
+                this.lastUpdateTime = now;
+                
+                // Update simulation time based on speed
+                const timeIncrement = deltaTime * this.simulationSpeed;
+                this.currentTime = new Date(this.currentTime.getTime() + timeIncrement);
+            }
+
+            updateTimeDisplay() {
+                const timeStr = this.currentTime.toLocaleTimeString('en-US', {
+                    hour12: false,
+                    timeZone: 'UTC'
+                });
+                
+                document.getElementById('currentTime').textContent = timeStr + ' UTC';
+                
+                let statusText = '';
+                if (!this.isPlaying) {
+                    statusText = 'Simulation Paused';
+                } else if (this.simulationSpeed === 1) {
+                    statusText = 'Real-time simulation';
+                } else if (this.simulationSpeed > 1) {
+                    statusText = `Fast forward ${this.simulationSpeed}x`;
+                } else if (this.simulationSpeed < 0) {
+                    statusText = `Rewinding ${Math.abs(this.simulationSpeed)}x`;
+                } else {
+                    statusText = 'Simulation Paused';
+                }
+                
+                document.getElementById('simulationStatus').textContent = statusText;
+            }
+
+            togglePlayPause() {
+                this.isPlaying = !this.isPlaying;
+                const btn = document.getElementById('playPauseBtn');
+                btn.textContent = this.isPlaying ? '⏸️' : '▶️';
+                btn.classList.toggle('active', this.isPlaying);
+                this.updateTimeDisplay();
+            }
+
+            setSimulationSpeed(speed) {
+                this.simulationSpeed = speed;
+                
+                // Restart interval with new timing
+                if (this.updateInterval) {
+                    clearInterval(this.updateInterval);
+                }
+                this.startSimulation();
+                
+                // Update speed display
+                let speedText = '';
+                if (speed === 0) {
+                    speedText = 'Speed: Paused';
+                } else if (speed === 1) {
+                    speedText = 'Speed: 1x (Real-time)';
+                } else if (speed > 1) {
+                    speedText = `Speed: ${speed}x (Fast Forward)`;
+                } else {
+                    speedText = `Speed: ${Math.abs(speed)}x (Rewind)`;
+                }
+                
+                document.getElementById('speedLabel').textContent = speedText;
+                this.updateTimeDisplay();
+            }
+
+            jumpTime(minutes) {
+                this.currentTime = new Date(this.currentTime.getTime() + (minutes * 60 * 1000));
+                this.updateTimeDisplay();
+                
+                // Update aircraft positions based on time jump
+                if (Math.abs(minutes) >= 15) {
+                    this.updateAircraftForTimeJump(minutes);
+                }
+            }
+
+            updateAircraftForTimeJump(minutes) {
+                // Simulate aircraft movement during time jump
+                this.aircraft.forEach(aircraft => {
+                    const timeRatio = Math.abs(minutes) / 60; // Convert to hours
+                    
+                    // Move aircraft based on their speed and heading
+                    const distance = (aircraft.speed * timeRatio) / 60; // Nautical miles
+                    const radians = aircraft.heading * Math.PI / 180;
+                    
+                    // Simple movement calculation (1 nautical mile ≈ 0.0167 degrees)
+                    const latChange = (distance * Math.cos(radians)) * 0.0167 * (minutes > 0 ? 1 : -1);
+                    const lngChange = (distance * Math.sin(radians)) * 0.0167 * (minutes > 0 ? 1 : -1);
+                    
+                    aircraft.lat += latChange;
+                    aircraft.lng += lngChange;
+                    
+                    // Keep aircraft in bounds
+                    if (aircraft.lat < 25 || aircraft.lat > 50) {
+                        aircraft.velocity.lat *= -1;
+                        aircraft.lat = Math.max(25, Math.min(50, aircraft.lat));
+                    }
+                    if (aircraft.lng < -125 || aircraft.lng > -75) {
+                        aircraft.velocity.lng *= -1;
+                        aircraft.lng = Math.max(-125, Math.min(-75, aircraft.lng));
+                    }
+                    
+                    // Update marker position
+                    if (aircraft.marker) {
+                        aircraft.marker.setLatLng([aircraft.lat, aircraft.lng]);
+                    }
+                });
+            }
+
+            resetTime() {
+                this.currentTime = new Date();
+                this.updateTimeDisplay();
+            }
+
+            updateAircraft() {
+                const speedMultiplier = Math.abs(this.simulationSpeed);
+                const direction = this.simulationSpeed > 0 ? 1 : -1;
+                
+                this.aircraft.forEach(aircraft => {
+                    // Update position with time consideration
+                    aircraft.lat += aircraft.velocity.lat * speedMultiplier * direction;
+                    aircraft.lng += aircraft.velocity.lng * speedMultiplier * direction;
+                    
+                    // Slight altitude changes
+                    const altitudeChange = (Math.random() - 0.5) * 500 * speedMultiplier * direction;
+                    aircraft.altitude += altitudeChange;
+                    aircraft.altitude = Math.max(3000, Math.min(42000, aircraft.altitude));
+                    
+                    // Slight heading changes
+                    const headingChange = (Math.random() - 0.5) * 10 * direction;
+                    aircraft.heading += headingChange;
+                    if (aircraft.heading < 0) aircraft.heading += 360;
+                    if (aircraft.heading >= 360) aircraft.heading -= 360;
+                    
+                    // Update speed
+                    const speedChange = (Math.random() - 0.5) * 20 * direction;
+                    aircraft.speed += speedChange;
+                    aircraft.speed = Math.max(200, Math.min(600, aircraft.speed));
+                    
+                    // Keep aircraft roughly over North America
+                    if (aircraft.lat < 25 || aircraft.lat > 50) aircraft.velocity.lat *= -1;
+                    if (aircraft.lng < -125 || aircraft.lng > -75) aircraft.velocity.lng *= -1;
+                    
+                    // Update marker position
+                    if (aircraft.marker) {
+                        aircraft.marker.setLatLng([aircraft.lat, aircraft.lng]);
+                        aircraft.marker.setIcon(this.createAircraftIcon(this.getAircraftColor(aircraft), aircraft.heading));
+                        aircraft.marker.getPopup().setContent(this.createPopupContent(aircraft));
+                    }
+                    
+                    // Update selected aircraft info if it's the current selection
+                    if (this.selectedAircraft && this.selectedAircraft.id === aircraft.id) {
+                        this.showAircraftInfo(aircraft);
+                    }
+                });
+            }
+
+            updateStats() {
+                const activeAircraft = this.aircraft.size;
+                let totalAltitude = 0;
+                
+                this.aircraft.forEach(aircraft => {
+                    totalAltitude += aircraft.altitude;
+                });
+                
+                const avgAltitude = Math.round(totalAltitude / activeAircraft);
+                
+                document.getElementById('aircraftCount').textContent = activeAircraft;
+                document.getElementById('avgAltitude').textContent = avgAltitude.toLocaleString();
+            }
+
+            setupEventListeners() {
+                // Layer toggle controls
+                document.getElementById('weatherLayer').addEventListener('change', (e) => {
+                    if (e.target.checked) {
+                        this.map.addLayer(this.weatherLayer);
+                    } else {
+                        this.map.removeLayer(this.weatherLayer);
+                    }
+                });
+
+                document.getElementById('airspaceLayer').addEventListener('change', (e) => {
+                    if (e.target.checked) {
+                        this.map.addLayer(this.airspaceLayer);
+                    } else {
+                        this.map.removeLayer(this.airspaceLayer);
+                    }
+                });
+
+                document.getElementById('topographyLayer').addEventListener('change', (e) => {
+                    if (e.target.checked) {
+                        this.map.addLayer(this.topographyLayer);
+                    } else {
+                        this.map.removeLayer(this.topographyLayer);
+                    }
+                });
+
+                // Close aircraft info when clicking on map
+                this.map.on('click', (e) => {
+                    if (e.originalEvent.target === e.originalEvent.currentTarget || 
+                        e.originalEvent.target.classList.contains('leaflet-container')) {
+                        document.getElementById('aircraftInfo').style.display = 'none';
+                        this.selectedAircraft = null;
+                        // Remove highlights
+                        this.aircraft.forEach(ac => {
+                            if (ac.marker) {
+                                ac.marker.getElement().style.filter = 'none';
+                            }
+                        });
+                    }
+                });
+            }
+        }
+
+        // Initialize the application when the page loads
+        document.addEventListener('DOMContentLoaded', () => {
+            new FlightRadar();
+        });
+    </script>
+</body>
+</html>
